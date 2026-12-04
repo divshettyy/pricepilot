@@ -50,6 +50,8 @@ test("perUnit: price per 100 g / 100 ml / piece / GB", () => {
 
 test("bayesian: few ratings pull towards the prior, many do not", () => {
   assert.equal(R.bayesian(5, 0), 3.9);
+  assert.equal(R.bayesian(4.5, 0, 3.9, 0), 4.5);
+  assert.equal(R.bayesian(NaN, 10), null);
   assert.equal(R.bayesian(5, 50), 4.45);           // (50*5 + 50*3.9) / 100
   assert.equal(R.bayesian(4.5, 10000), 4.5);
   assert.equal(R.bayesian(4, 100, 3, 100), 3.5);   // custom prior and weight
@@ -120,6 +122,8 @@ test("computeScores: weights, missing values and edge cases", () => {
   const d = plain(S.computeScores([item({ url: "a", price: 100 }), item({ url: "b", price: 200 })], { price: 0, rating: 0, discount: 0, delivery: 0 }));
   assert.equal(d[0].url, "a");
   assert.ok(Number.isFinite(d[0].score) && Number.isFinite(d[1].score));
+  const badW = plain(S.computeScores([item({ url: "a", price: 100 }), item({ url: "b", price: NaN })], { price: -5, rating: NaN, discount: 1, delivery: 0 }));
+  assert.ok(Number.isFinite(badW[0].score) && Number.isFinite(badW[1].score));
   assert.equal(Math.round((S.DEFAULT_WEIGHTS.price + S.DEFAULT_WEIGHTS.rating + S.DEFAULT_WEIGHTS.discount + S.DEFAULT_WEIGHTS.delivery) * 100), 100);
   // an item without a price gets the neutral 50, not the top score
   const np = plain(S.computeScores([item({ url: "none", price: null }), item({ url: "cheap", price: 100 }), item({ url: "dear", price: 200 })],

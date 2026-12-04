@@ -10,10 +10,8 @@
 
 (function () {
   try {
-    var host = location.hostname || "";
-    var path = location.pathname || "";
-    if (host.indexOf("zomato.com") === -1) return;
-    if (path === "/") return;
+    var host = (location.hostname || "").toLowerCase();
+    if (host !== "zomato.com" && !host.endsWith(".zomato.com")) return;
 
     var F = window.PricePilotFood;
     var C = window.PricePilotCommon;
@@ -25,12 +23,12 @@
 
     // /<city>/<restaurant-slug>/order  -> city, slug
     function urlParts() {
-      var segs = path.split("/").filter(Boolean);
+      var segs = (location.pathname || "").split("/").filter(Boolean);
       return { city: segs[0] || null, slug: segs[1] || null };
     }
 
     function isStandaloneCheckout() {
-      return /\/(checkout|cart)(\/|$)/i.test(path);
+      return /\/(checkout|cart)(\/|$)/i.test(location.pathname || "");
     }
 
     function hasBill(text) {
@@ -54,7 +52,7 @@
       var items = (data && data.trackedItems) || [];
       var recent = null;
       items.forEach(function (it) {
-        if (it.site === SITE && (!recent || it.capturedAt > recent.capturedAt)) recent = it;
+        if (it && it.site === SITE && (!recent || String(it.capturedAt || "") > String(recent.capturedAt || ""))) recent = it;
       });
       if (!recent) return;
       var sig = "cart|" + recent.url + "|" + cart.grandTotal;
@@ -66,6 +64,8 @@
 
     function extractAndMaybeSave() {
       try {
+        var curPath = location.pathname || "";
+        if (curPath === "/") return;
         var text = (document.body && document.body.innerText) || "";
         var cart = hasBill(text) ? F.parseCart(text) : null;
 
@@ -80,7 +80,7 @@
         var scan = F.scanPage(text);
         if (scan.price === null || !id.name) return;
 
-        var signature = [scan.price, scan.rating, scan.discountPct, cart ? cart.grandTotal : ""].join("|");
+        var signature = [C.cleanUrl(location.href), scan.price, scan.rating, scan.discountPct, cart ? cart.grandTotal : ""].join("|");
         if (signature === lastSignature) return;
         lastSignature = signature;
 
@@ -117,7 +117,9 @@
     }
 
     var debounced = C.debounce(extractAndMaybeSave, 800);
-    new MutationObserver(debounced).observe(document.body, { childList: true, subtree: true, characterData: true });
+    if (document.body) {
+      new MutationObserver(debounced).observe(document.body, { childList: true, subtree: true, characterData: true });
+    }
 
     extractAndMaybeSave();
     setTimeout(extractAndMaybeSave, 2000);

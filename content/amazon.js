@@ -3,7 +3,7 @@
 (function () {
   "use strict";
 
-  if (!/\/dp\/|\/gp\/product\//.test(location.href)) return;
+  if (!/\/dp\/|\/gp\/product\//.test(location.pathname)) return;
 
   const C = window.PricePilotCommon;
   const toNum = (s) => {
@@ -170,7 +170,7 @@
     try {
       const item = buildItem();
       if (item.price === null) return;
-      const signature = item.price + "|" + (item.offers ? item.offers.length : 0);
+      const signature = item.url + "|" + item.price + "|" + (item.offers ? item.offers.length : 0);
       if (signature !== lastSignature) {
         lastSignature = signature;
         C.upsertItem(item);
@@ -183,8 +183,10 @@
   run();
 
   try {
-    const observer = new MutationObserver(C.debounce(run, 500));
-    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    if (document.body) {
+      const observer = new MutationObserver(C.debounce(run, 500));
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    }
   } catch (err) {
     console.warn("[PricePilot] amazon observer setup failed:", err);
   }

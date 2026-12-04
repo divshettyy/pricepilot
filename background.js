@@ -4,6 +4,40 @@ importScripts("lib/history.js", "lib/crossstore.js");
 const ALARM = "pp-watch";
 const CROSS_TTL_MS = 6 * 3600 * 1000;
 const MAX_WATCH = 40;
+const MAX_CROSS_CACHE = 100;
+const ALLOWED_SITES = new Set(["amazon", "flipkart", "zomato", "swiggy"]);
+const ALLOWED_HOST_RE = /(^|\.)(amazon\.in|amazon\.com|flipkart\.com|zomato\.com|swiggy\.com)$/i;
+
+/**
+ * Validate that a URL uses https:// and targets an allowed store domain.
+ * @param {unknown} raw
+ * @returns {boolean}
+ */
+function isAllowedStoreUrl(raw) {
+  if (typeof raw !== "string" || !raw) return false;
+  try {
+    const u = new URL(raw);
+    return u.protocol === "https:" && ALLOWED_HOST_RE.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Infer store name from a validated store URL's hostname.
+ * @param {string} raw
+ * @returns {"amazon"|"flipkart"|"zomato"|"swiggy"|null}
+ */
+function siteFromUrl(raw) {
+  try {
+    const host = new URL(raw).hostname.toLowerCase();
+    if (host === "flipkart.com" || host.endsWith(".flipkart.com")) return "flipkart";
+    if (host === "amazon.in" || host.endsWith(".amazon.in") || host === "amazon.com" || host.endsWith(".amazon.com")) return "amazon";
+    if (host === "zomato.com" || host.endsWith(".zomato.com")) return "zomato";
+    if (host === "swiggy.com" || host.endsWith(".swiggy.com")) return "swiggy";
+  } catch {}
+  return null;
+}
 
 /**
  * Set the toolbar badge to the number of tracked items (blank when zero).
@@ -17,8 +51,12 @@ function setBadge(items) {
 
 /** Read tracked items from local storage and refresh the toolbar badge. */
 async function refreshBadge() {
-  const r = await chrome.storage.local.get("trackedItems");
-  setBadge(r.trackedItems);
+  try {
+    const r = await chrome.storage.local.get("trackedItems");
+    setBadge(r.trackedItems);
+  } catch (err) {
+    console.warn("[PricePilot] refreshBadge failed:", err);
+  }
 }
 
 /**
@@ -37,7 +75,9 @@ async function ensureAlarm() {
     await chrome.alarms.clear(ALARM);
     return;
   }
-  const period = Math.max(1, Number(s.checkIntervalHours) || 6) * 60;
+  const rawHours = Number(s.checkIntervalHours);
+  const hours = Number.isFinite(rawHours) && rawHours > 0 ? Math.min(168, Math.max(1, rawHours)) : 6;
+  const period = hours * 60;
   const existing = await chrome.alarms.get(ALARM);
   if (!existing || existing.periodInMinutes !== period) {
     chrome.alarms.create(ALARM, { delayInMinutes: 1, periodInMinutes: period });
@@ -107,19 +147,28 @@ async function checkWatchlist() {
   for (let i = 0; i < urls.length; i++) {
     const url = urls[i];
     const w = watch[url] || {};
+    if (!isAllowedStoreUrl(url)) continue;
     try {
       const prev = await PricePilotHistory.getHistory(url);
       const last = prev.length ? prev[prev.length - 1].p : null;
-      const res = await fetch(url, { credentials: "omit" });
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 10000);
+      let res;
+      try {
+        res = await fetch(url, { credentials: "omit", signal: ctrl.signal });
+      } finally {
+        clearTimeout(timer);
+      }
       if (res.ok) {
         const html = await res.text();
-        const site = w.site || (url.includes("flipkart") ? "flipkart" : "amazon");
+        const site = ALLOWED_SITES.has(w.site) ? w.site : siteFromUrl(url);
         const price = PricePilotCross.extractPriceFromHtml(site, html);
         if (price != null) {
           await PricePilotHistory.addPoint(url, price);
-          const name = (w.title || "Watched item").slice(0, 80);
-          if (w.targetPrice != null && price <= w.targetPrice) {
-            await notify(url, "Target price hit", `${name} is now ₹${price.toLocaleString("en-IN")} (target ₹${Number(w.targetPrice).toLocaleString("en-IN")}).`);
+          const name = String(w.title || "Watched item").slice(0, 80);
+          const target = w.targetPrice != null && Number.isFinite(Number(w.targetPrice)) ? Number(w.targetPrice) : null;
+          if (target != null && price <= target) {
+            await notify(url, "Target price hit", `${name} is now ₹${price.toLocaleString("en-IN")} (target ₹${target.toLocaleString("en-IN")}).`);
           } else if (w.notifyOnAnyDrop && last != null && price < last) {
             await notify(url, "Price dropped", `${name}: ₹${last.toLocaleString("en-IN")} → ₹${price.toLocaleString("en-IN")}.`);
           }
@@ -139,16 +188,27 @@ async function checkWatchlist() {
  * @returns {Promise<Array>} Matching results from other stores.
  */
 async function crossSearch(query, excludeSite) {
-  const key = `${excludeSite || ""}|${(query || "").toLowerCase().trim()}`;
+  if (typeof query !== "string" || !query.trim()) return [];
+  const ex = excludeSite === "amazon" || excludeSite === "flipkart" ? excludeSite : "";
+  const key = `${ex}|${query.toLowerCase().trim()}`;
   const r = await chrome.storage.local.get("crossCache");
-  const cache = r.crossCache || {};
-  const hit = cache[key];
-  if (hit && Date.now() - Date.parse(hit.at) < CROSS_TTL_MS) return hit.results;
-  const results = await PricePilotCross.searchAll(query, excludeSite);
+  const cache = r.crossCache && typeof r.crossCache === "object" ? r.crossCache : {};
+  const hit = Object.prototype.hasOwnProperty.call(cache, key) ? cache[key] : null;
+  const hitAge = hit ? Date.now() - Date.parse(hit.at) : NaN;
+  if (hit && Number.isFinite(hitAge) && hitAge >= 0 && hitAge < CROSS_TTL_MS && Array.isArray(hit.results)) {
+    return hit.results;
+  }
+  const results = await PricePilotCross.searchAll(query, ex || undefined);
   cache[key] = { at: new Date().toISOString(), results };
-  // prune expired entries
+  // prune expired or malformed entries, then cap total size
   for (const k of Object.keys(cache)) {
-    if (Date.now() - Date.parse(cache[k].at) > CROSS_TTL_MS) delete cache[k];
+    const age = Date.now() - Date.parse(cache[k] && cache[k].at);
+    if (!(Number.isFinite(age) && age >= 0 && age <= CROSS_TTL_MS)) delete cache[k];
+  }
+  const keys = Object.keys(cache);
+  if (keys.length > MAX_CROSS_CACHE) {
+    keys.sort((a, b) => (Date.parse(cache[a].at) || 0) - (Date.parse(cache[b].at) || 0));
+    for (let i = 0; i < keys.length - MAX_CROSS_CACHE; i++) delete cache[keys[i]];
   }
   await chrome.storage.local.set({ crossCache: cache });
   return results;
@@ -180,7 +240,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 
 chrome.notifications.onClicked.addListener((id) => {
-  if (/^https:\/\//.test(id)) chrome.tabs.create({ url: id });
+  if (isAllowedStoreUrl(id)) chrome.tabs.create({ url: id });
   chrome.notifications.clear(id);
 });
 
@@ -193,27 +253,45 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
   if (msg.type === "PP_WATCH") {
+    if (!isAllowedStoreUrl(msg.url)) {
+      sendResponse({ ok: false, error: "Invalid store URL" });
+      return false;
+    }
+    const rawTp = msg.targetPrice;
+    const parsedTp = rawTp != null && rawTp !== "" && typeof rawTp !== "boolean" ? Number(rawTp) : NaN;
+    const targetPrice = Number.isFinite(parsedTp) && parsedTp >= 0 ? parsedTp : null;
+    const site = ALLOWED_SITES.has(msg.site) ? msg.site : siteFromUrl(msg.url);
+    const title = typeof msg.title === "string" ? msg.title.slice(0, 300) : "";
     chrome.storage.local.get("watchlist").then(async (r) => {
-      const watch = r.watchlist || {};
+      const watch = r.watchlist && typeof r.watchlist === "object" ? r.watchlist : {};
+      const existing = Object.prototype.hasOwnProperty.call(watch, msg.url) ? watch[msg.url] : null;
       watch[msg.url] = {
-        targetPrice: msg.targetPrice != null && msg.targetPrice !== "" ? Number(msg.targetPrice) : null,
+        targetPrice,
         notifyOnAnyDrop: !!msg.notifyOnAnyDrop,
-        site: msg.site || null,
-        title: msg.title || "",
-        addedAt: (watch[msg.url] && watch[msg.url].addedAt) || new Date().toISOString(),
+        site,
+        title,
+        addedAt: (existing && existing.addedAt) || new Date().toISOString(),
       };
       await chrome.storage.local.set({ watchlist: watch });
       await ensureAlarm();
       sendResponse({ ok: true });
+    }).catch((err) => {
+      sendResponse({ ok: false, error: String(err) });
     });
     return true;
   }
   if (msg.type === "PP_UNWATCH") {
+    if (typeof msg.url !== "string" || !msg.url) {
+      sendResponse({ ok: false, error: "Invalid URL" });
+      return false;
+    }
     chrome.storage.local.get("watchlist").then(async (r) => {
-      const watch = r.watchlist || {};
-      delete watch[msg.url];
+      const watch = r.watchlist && typeof r.watchlist === "object" ? r.watchlist : {};
+      if (Object.prototype.hasOwnProperty.call(watch, msg.url)) delete watch[msg.url];
       await chrome.storage.local.set({ watchlist: watch });
       sendResponse({ ok: true });
+    }).catch((err) => {
+      sendResponse({ ok: false, error: String(err) });
     });
     return true;
   }

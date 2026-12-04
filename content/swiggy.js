@@ -9,10 +9,8 @@
 
 (function () {
   try {
-    var host = location.hostname || "";
-    var path = location.pathname || "";
-    if (host.indexOf("swiggy.com") === -1) return;
-    if (path === "/" || /^\/search\/?$/.test(path)) return;
+    var host = (location.hostname || "").toLowerCase();
+    if (host !== "swiggy.com" && !host.endsWith(".swiggy.com")) return;
 
     var F = window.PricePilotFood;
     var C = window.PricePilotCommon;
@@ -25,7 +23,7 @@
     // /restaurants/<name>-<locality>-<city>-<id>
     // /city/<city>/<name>-<locality>-rest<id>
     function urlParts() {
-      var segs = path.split("/").filter(Boolean);
+      var segs = (location.pathname || "").split("/").filter(Boolean);
       var city = null, slug = null;
       if (segs[0] === "city") {
         city = segs[1] || null;
@@ -41,7 +39,7 @@
     }
 
     function isCheckout() {
-      return /\/(checkout|cart)(\/|$)/i.test(path);
+      return /\/(checkout|cart)(\/|$)/i.test(location.pathname || "");
     }
 
     function hasBill(text) {
@@ -65,7 +63,7 @@
       var items = (data && data.trackedItems) || [];
       var recent = null;
       items.forEach(function (it) {
-        if (it.site === SITE && (!recent || it.capturedAt > recent.capturedAt)) recent = it;
+        if (it && it.site === SITE && (!recent || String(it.capturedAt || "") > String(recent.capturedAt || ""))) recent = it;
       });
       if (!recent) return;
       var sig = "cart|" + recent.url + "|" + cart.grandTotal;
@@ -78,6 +76,8 @@
 
     function extractAndMaybeSave() {
       try {
+        var curPath = location.pathname || "";
+        if (curPath === "/" || /^\/search\/?$/.test(curPath)) return;
         var text = (document.body && document.body.innerText) || "";
 
         if (isCheckout()) {
@@ -93,7 +93,7 @@
         var scan = F.scanPage(text);
         if (scan.price === null || !id.name) return;
 
-        var signature = [scan.price, scan.rating, scan.discountPct, cart ? cart.grandTotal : ""].join("|");
+        var signature = [C.cleanUrl(location.href), scan.price, scan.rating, scan.discountPct, cart ? cart.grandTotal : ""].join("|");
         if (signature === lastSignature) return;
         lastSignature = signature;
 
@@ -130,7 +130,9 @@
     }
 
     var debounced = C.debounce(extractAndMaybeSave, 800);
-    new MutationObserver(debounced).observe(document.body, { childList: true, subtree: true, characterData: true });
+    if (document.body) {
+      new MutationObserver(debounced).observe(document.body, { childList: true, subtree: true, characterData: true });
+    }
 
     extractAndMaybeSave();
     setTimeout(extractAndMaybeSave, 2000);

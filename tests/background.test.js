@@ -186,12 +186,83 @@ test("only the watch alarm triggers a check", async () => {
   assert.equal(sw.fetched.length, 0);
 });
 
-test("notification click opens https links only", () => {
+test("notification click opens https store links only", () => {
   const sw = boot();
   sw.listeners.noteClicked(AMZ);
   sw.listeners.noteClicked("javascript:alert(1)");
   sw.listeners.noteClicked("http://insecure.example/");
+  sw.listeners.noteClicked("https://evil.example/phish");
   assert.deepEqual(sw.tabs, [AMZ]);
+});
+
+test("PP_WATCH rejects invalid/non-store URLs and sanitizes targetPrice and site", async () => {
+  const sw = boot();
+  const bad1 = plain(await sw.send({ type: "PP_WATCH", url: "https://evil.example/item", targetPrice: 100 }));
+  const bad2 = plain(await sw.send({ type: "PP_WATCH", url: "http://www.amazon.in/dp/B0TEST1234", targetPrice: 100 }));
+  const bad3 = plain(await sw.send({ type: "PP_WATCH", url: "__proto__", targetPrice: 100 }));
+  assert.equal(bad1.ok, false);
+  assert.equal(bad2.ok, false);
+  assert.equal(bad3.ok, false);
+  assert.deepEqual(sw.local.watchlist, undefined);
+
+  const ok = plain(await sw.send({ type: "PP_WATCH", url: AMZ, targetPrice: "not-a-num", site: "bad-site", title: "Test" }));
+  assert.equal(ok.ok, true);
+  assert.equal(sw.local.watchlist[AMZ].targetPrice, null);
+  assert.equal(sw.local.watchlist[AMZ].site, "amazon");
+
+  const neg = plain(await sw.send({ type: "PP_WATCH", url: AMZ, targetPrice: -50, site: "amazon", title: "Test" }));
+  assert.equal(neg.ok, true);
+  assert.equal(sw.local.watchlist[AMZ].targetPrice, null);
+});
+
+test("PP_UNWATCH ignores invalid URLs safely", async () => {
+  const sw = boot({ local: { watchlist: { [AMZ]: { targetPrice: 100 } } } });
+  const r = plain(await sw.send({ type: "PP_UNWATCH", url: null }));
+  assert.equal(r.ok, false);
+  assert.ok(AMZ in sw.local.watchlist);
+});
+
+test("watchlist check: skips invalid URLs and infers site from hostname, not path", async () => {
+  const amzWithFkPath = "https://www.amazon.in/flipkart-case/dp/B0CASE1234";
+  const sw = boot({
+    local: {
+      watchlist: {
+        "https://evil.example/steal": { targetPrice: 99999, site: "amazon", title: "Evil" },
+        [amzWithFkPath]: { targetPrice: 99999, site: null, title: "Case" },
+      },
+      priceHistory: {},
+    },
+    pages: {
+      [amzWithFkPath]: amazonPage("499"),
+    },
+  });
+  await sw.run("checkWatchlist()");
+  assert.deepEqual(sw.fetched.map((f) => f.url), [amzWithFkPath]);
+  assert.deepEqual(sw.local.priceHistory[amzWithFkPath].map((p) => p.p), [499]);
+});
+
+test("ensureAlarm handles NaN, negative, and Infinity checkIntervalHours", async () => {
+  const sw = boot({ sync: { settings: { checkIntervalHours: Infinity } } });
+  await sw.run("ensureAlarm()");
+  assert.equal(sw.alarms["pp-watch"].periodInMinutes, 360);
+  sw.sync.settings = { checkIntervalHours: -2 };
+  await sw.run("ensureAlarm()");
+  assert.equal(sw.alarms["pp-watch"].periodInMinutes, 360);
+});
+
+test("PP_CROSS_SEARCH handles non-string queries and prunes malformed cache entries", async () => {
+  const sw = boot({
+    local: {
+      crossCache: {
+        "amazon|stale": { at: "not-a-date", results: [{ price: 1 }] },
+      },
+    },
+  });
+  const empty = plain(await sw.send({ type: "PP_CROSS_SEARCH", query: { bad: 1 } }));
+  assert.deepEqual(empty.results, []);
+  const ws = plain(await sw.send({ type: "PP_CROSS_SEARCH", query: "   " }));
+  assert.deepEqual(ws.results, []);
+  assert.equal(sw.fetched.length, 0);
 });
 
 test("PP_CROSS_SEARCH: results are cached for 6 hours, then refetched", async () => {

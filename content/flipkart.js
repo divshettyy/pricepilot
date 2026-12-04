@@ -4,7 +4,7 @@
 (function () {
   "use strict";
 
-  if (!/\/p\//.test(location.href)) return;
+  if (!/\/p\//.test(location.pathname)) return;
 
   const C = window.PricePilotCommon;
   const toNum = (s) => {
@@ -12,10 +12,9 @@
     const n = Number(String(s).replace(/[^\d.]/g, ""));
     return Number.isFinite(n) && n > 0 ? n : null;
   };
-  // Read pid before cleanUrl strips the query string.
-  const initialPid = (() => {
+  function extractModelId() {
     try { return new URL(location.href).searchParams.get("pid"); } catch (e) { return null; }
-  })();
+  }
   let lastSignature = null;
 
   function text(sel) {
@@ -127,7 +126,7 @@
       ratingHistogram: extractHistogram(),
       offers: extractOffers(),
       unit: window.PricePilotUnit ? window.PricePilotUnit.parseUnit(title) : null,
-      modelId: initialPid,
+      modelId: extractModelId(),
       restaurantKey: null,
       locality: null,
       cart: null,
@@ -142,7 +141,7 @@
     try {
       const item = buildItem();
       if (item.price === null) return;
-      const signature = item.price + "|" + (item.offers ? item.offers.length : 0);
+      const signature = item.url + "|" + item.price + "|" + (item.offers ? item.offers.length : 0);
       if (signature !== lastSignature) {
         lastSignature = signature;
         C.upsertItem(item);
@@ -155,8 +154,10 @@
   run();
 
   try {
-    const observer = new MutationObserver(C.debounce(run, 500));
-    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    if (document.body) {
+      const observer = new MutationObserver(C.debounce(run, 500));
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    }
   } catch (err) {
     console.warn("[PricePilot] flipkart observer setup failed:", err);
   }

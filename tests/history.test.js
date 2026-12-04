@@ -77,12 +77,16 @@ test("analyze: price hiked before the sale is a fake discount", () => {
   assert.notEqual(an(small, 1000, null).verdict, "fake-discount");
 });
 
-test("analyze: bad points are ignored", () => {
+test("analyze: bad points and invalid timestamps or currentPrice are ignored safely", () => {
   const { g } = H();
   const a = g.PricePilotHistory.analyze(
-    [{ t: daysAgo(9), p: 100 }, { t: daysAgo(5), p: "abc" }, null, { p: 5 }, { t: daysAgo(0), p: 90 }], 90, null);
+    [{ t: daysAgo(9), p: 100 }, { t: "not-a-date", p: 50 }, { t: daysAgo(5), p: "abc" }, null, { p: 5 }, { t: daysAgo(0), p: 90 }], 90, null);
   assert.equal(a.pointCount, 2);
   assert.equal(a.lowest, 90);
+  assert.ok(Number.isFinite(a.daysCovered));
+  const emptyCur = g.PricePilotHistory.analyze(pts([[20, 800], [10, 1000], [0, 1000]]), "", null);
+  assert.equal(emptyCur.verdict, "fair"); // falls back to newest point (1000), not 0
+  assert.equal(emptyCur.trueDiscountPct, 0);
 });
 
 test("addPoint: skips an unchanged price inside 12 hours, records a change", async () => {
@@ -102,11 +106,15 @@ test("addPoint: unchanged price is recorded again after 12 hours", async () => {
   assert.equal(local.priceHistory.u.length, 2);
 });
 
-test("addPoint: rejects empty url and non-numeric prices, caps at 365 points", async () => {
+test("addPoint: rejects empty url and non-numeric/negative prices, caps at 365 points", async () => {
   const { g, local } = H();
   const Hx = g.PricePilotHistory;
   await Hx.addPoint("", 5);
+  await Hx.addPoint(null, 5);
   await Hx.addPoint("u", null);
+  await Hx.addPoint("u", "");
+  await Hx.addPoint("u", false);
+  await Hx.addPoint("u", -10);
   await Hx.addPoint("u", "abc");
   await Hx.addPoint("u", NaN);
   assert.equal(local.priceHistory, undefined);

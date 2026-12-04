@@ -8,8 +8,12 @@
    * keep only origin + pathname.
    */
   function cleanUrl(url) {
-    const u = new URL(url);
-    return u.origin + u.pathname;
+    try {
+      const u = new URL(url);
+      return u.origin + u.pathname;
+    } catch {
+      return "";
+    }
   }
 
   /**
@@ -20,7 +24,7 @@
    * Returns a Number, or null if nothing found.
    */
   function extractPriceFromText(text) {
-    if (!text) return null;
+    if (typeof text !== "string" || !text) return null;
     const re = /(?:₹|\bRs\.?)\s*(\d[\d,]*(?:\.\d+)?)/i;
     const match = re.exec(text);
     if (!match) return null;
@@ -34,7 +38,7 @@
    * Returns a Number between 0-5, or null if nothing found.
    */
   function extractRatingFromText(text) {
-    if (!text) return null;
+    if (typeof text !== "string" || !text) return null;
     const re = /([0-5](?:\.\d+)?)\s*out of\s*5(?:\s*stars?)?/i;
     const match = re.exec(text);
     if (!match) return null;

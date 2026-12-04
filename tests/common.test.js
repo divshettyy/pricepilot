@@ -32,9 +32,12 @@ test("extractRatingFromText", () => {
   assert.equal(C.extractRatingFromText(null), null);
 });
 
-test("cleanUrl drops query string and fragment", () => {
+test("cleanUrl drops query string and fragment and handles invalid URLs", () => {
   const C = L().g.PricePilotCommon;
   assert.equal(C.cleanUrl("https://www.amazon.in/dp/B0TEST1234?tag=aff-21&ref=x#reviews"), "https://www.amazon.in/dp/B0TEST1234");
+  assert.equal(C.cleanUrl("not a valid url"), "");
+  assert.equal(C.extractPriceFromText(12345), null);
+  assert.equal(C.extractRatingFromText({}), null);
 });
 
 test("normalizeItem fills every field of the contract Item", () => {

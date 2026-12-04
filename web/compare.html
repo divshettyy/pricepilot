@@ -280,6 +280,7 @@ footer a{color:var(--accent)}
 
   function cardMatches(offer, cards) {
     if (!offer.bank) return true; // bank-agnostic offer
+    if (offer.bank === "Unspecified") return false;
     if (!cards || !cards.length) return false;
     for (var i = 0; i < cards.length; i++) {
       var c = cards[i] || {};
@@ -293,18 +294,20 @@ footer a{color:var(--accent)}
   }
 
   function bestNetPrice(price, offers, cards) {
-    if (price == null || !offers || !offers.length) return null;
+    if (price == null || price === "" || typeof price === "boolean") return null;
+    var p = Number(price);
+    if (!Number.isFinite(p) || p <= 0 || !offers || !offers.length) return null;
     var best = null;
     offers.forEach(function (o) {
       if (!o || o.kind === "emi" || o.kind === "other") return;
-      if (o.minSpend != null && price < o.minSpend) return;
+      if (o.minSpend != null && p < o.minSpend) return;
       if (!cardMatches(o, cards)) return;
       var saving = o.pct != null
-        ? Math.min(price * o.pct / 100, o.maxDiscount != null ? o.maxDiscount : Infinity)
+        ? Math.min(p * o.pct / 100, o.maxDiscount != null ? o.maxDiscount : Infinity)
         : (o.flat || 0);
-      saving = Math.min(saving, price);
+      saving = Math.min(saving, p);
       if (saving > 0 && (!best || saving > best.savings)) {
-        best = { netPrice: Math.round((price - saving) * 100) / 100, offer: o, savings: Math.round(saving * 100) / 100 };
+        best = { netPrice: Math.round((p - saving) * 100) / 100, offer: o, savings: Math.round(saving * 100) / 100 };
       }
     });
     return best;
@@ -325,11 +328,15 @@ footer a{color:var(--accent)}
   "use strict";
 
   function bayesian(rating, count, prior, m) {
-    if (rating == null) return null;
+    if (rating == null || rating === "" || typeof rating === "boolean") return null;
+    var r = Number(rating);
+    if (!Number.isFinite(r)) return null;
     if (prior == null) prior = 3.9;
     if (m == null) m = 50;
-    if (count == null || count < 0) return rating;
-    var v = (count * rating + m * prior) / (count + m);
+    if (count == null || count < 0 || !Number.isFinite(Number(count))) return r;
+    var c = Number(count);
+    if (c + m <= 0) return r;
+    var v = (c * r + m * prior) / (c + m);
     return Math.round(v * 100) / 100;
   }
 
@@ -438,14 +445,16 @@ footer a{color:var(--accent)}
 
   function normalizeWeights(weights) {
     var w = weights || {};
-    var sum = (w.price || 0) + (w.rating || 0) + (w.discount || 0) + (w.delivery || 0);
+    var clean = function (v) { var n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
+    var p = clean(w.price), r = clean(w.rating), d = clean(w.discount), del = clean(w.delivery);
+    var sum = p + r + d + del;
     if (!(sum > 0)) return DEFAULT_WEIGHTS;
-    return { price: w.price || 0, rating: w.rating || 0, discount: w.discount || 0, delivery: w.delivery || 0 };
+    return { price: p, rating: r, discount: d, delivery: del };
   }
 
   function minMaxScore(values, value, higherIsBetter) {
-    var nums = values.filter(function (v) { return v != null; });
-    if (value == null || nums.length === 0) return 50;
+    var nums = values.filter(function (v) { return typeof v === "number" && Number.isFinite(v); });
+    if (typeof value !== "number" || !Number.isFinite(value) || nums.length === 0) return 50;
     var min = Math.min.apply(null, nums);
     var max = Math.max.apply(null, nums);
     if (max === min) return 100;
@@ -489,7 +498,9 @@ footer a{color:var(--accent)}
                    discountScore * w.discount + deliveryScore * w.delivery) / wSum;
 
       var out = {};
-      for (var k in item) out[k] = item[k];
+      for (var k in item) {
+        if (Object.prototype.hasOwnProperty.call(item, k)) out[k] = item[k];
+      }
       out.effectivePrice = eff[idx];
       out.adjustedRating = adj[idx];
       out.score = total;
@@ -528,7 +539,7 @@ footer a{color:var(--accent)}
   function load(k, d){ try{ var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
   function money(n){ return n == null || isNaN(n) ? '—' : '₹' + Math.round(n).toLocaleString('en-IN'); }
-  function siteClass(s){ return FOOD[s] || s === 'amazon' || s === 'flipkart' ? 'site-' + s : 'site-other'; }
+  function siteClass(s){ return Object.prototype.hasOwnProperty.call(FOOD, s) || s === 'amazon' || s === 'flipkart' ? 'site-' + s : 'site-other'; }
   function cap(s){ return s.charAt(0).toUpperCase() + s.slice(1); }
 
   // ---- saved cards ----
@@ -537,7 +548,7 @@ footer a{color:var(--accent)}
   function renderChips(){
     var el = document.getElementById('cardChips');
     el.innerHTML = myCards.length ? myCards.map(function(c, i){
-      return '<span class="chip">' + esc(c.bank) + ' ' + c.cardType + '<button data-i="' + i + '" aria-label="Remove ' + esc(c.bank) + ' card">×</button></span>';
+      return '<span class="chip">' + esc(c.bank) + ' ' + esc(c.cardType) + '<button data-i="' + i + '" aria-label="Remove ' + esc(c.bank) + ' card">×</button></span>';
     }).join('') : '<span class="hint">No cards yet. Add one to see your real net price.</span>';
     el.querySelectorAll('button').forEach(function(b){ b.addEventListener('click', function(){ myCards.splice(+b.dataset.i, 1); store('pp_cards', myCards); renderChips(); refreshAll(); }); });
   }
@@ -550,7 +561,7 @@ footer a{color:var(--accent)}
   // ---- weights ----
   var W = ['Price','Rating','Discount','Delivery'];
   function readWeights(){ var w = {}; W.forEach(function(k){ w[k.toLowerCase()] = +document.getElementById('w' + k).value / 100; }); return w; }
-  function setWeights(v){ W.forEach(function(k){ var x = v[k.toLowerCase()]; document.getElementById('w' + k).value = x; document.getElementById('w' + k + 'Val').textContent = x; }); }
+  function setWeights(v){ W.forEach(function(k){ var raw = v && v[k.toLowerCase()]; var x = isFinite(Number(raw)) ? Number(raw) : DEFAULTS[k.toLowerCase()]; document.getElementById('w' + k).value = x; document.getElementById('w' + k + 'Val').textContent = x; }); }
   W.forEach(function(k){
     var inp = document.getElementById('w' + k);
     inp.addEventListener('input', function(){ document.getElementById('w' + k + 'Val').textContent = inp.value; });
@@ -656,7 +667,7 @@ footer a{color:var(--accent)}
     var bestRated = Math.max.apply(null, ranked.map(function(r){ return r.adjustedRating || 0; }));
     if (top.adjustedRating && top.adjustedRating === bestRated) out.push('Highest rating once review counts are taken into account.');
     ranked.forEach(function(r){
-      if (r !== top && R && r.rating != null && r.ratingCount != null && r.ratingCount < 30) out.push(esc(r.name) + ': its ' + r.rating + '★ comes from only ' + r.ratingCount + ' ratings, so it counts for less.');
+      if (r !== top && R && r.rating != null && r.ratingCount != null && r.ratingCount < 30) out.push(esc(r.name) + ': its ' + esc(r.rating) + '★ comes from only ' + esc(r.ratingCount) + ' ratings, so it counts for less.');
     });
     return out.length ? out : ['Best balance of the factors you weighted.'];
   }

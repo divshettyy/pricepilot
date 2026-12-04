@@ -95,7 +95,13 @@ test("bestNetPrice: minimum spend, wrong card type, no cards", () => {
   assert.equal(O.bestNetPrice(20000, offers, []), null);
   assert.equal(O.bestNetPrice(20000, offers, null), null);
   assert.equal(O.bestNetPrice(null, offers, [{ bank: "HDFC", cardType: "credit" }]), null);
+  assert.equal(O.bestNetPrice("", offers, [{ bank: "HDFC", cardType: "credit" }]), null);
+  assert.equal(O.bestNetPrice(NaN, offers, [{ bank: "HDFC", cardType: "credit" }]), null);
+  assert.equal(O.bestNetPrice(Infinity, offers, [{ bank: "HDFC", cardType: "credit" }]), null);
+  assert.equal(O.bestNetPrice(-500, offers, [{ bank: "HDFC", cardType: "credit" }]), null);
   assert.equal(O.bestNetPrice(20000, [], [{ bank: "HDFC", cardType: "credit" }]), null);
+  const unspec = O.parseOffers(["10% off on select Credit Cards"]);
+  assert.equal(O.bestNetPrice(20000, unspec, [{ bank: "Unspecified", cardType: "credit" }]), null);
 });
 
 test("bestNetPrice: co-brand rules", () => {

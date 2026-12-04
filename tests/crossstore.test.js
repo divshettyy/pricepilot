@@ -15,6 +15,7 @@ test("extractPriceFromHtml: Amazon core price block beats other prices on the pa
 
 test("extractPriceFromHtml: Flipkart price class, then embedded JSON", () => {
   assert.equal(X.extractPriceFromHtml("flipkart", '<div class="Nx9bqj CxhGGd">₹25,490</div>'), 25490);
+  assert.equal(X.extractPriceFromHtml("flipkart", '<div class="Nx9bqj CxhGGd">₹1,299.50</div>'), 1299.5);
   assert.equal(X.extractPriceFromHtml("flipkart", '<div class="_30jeq3 _16Jk6d">₹ 1,09,999</div>'), 109999);
   assert.equal(X.extractPriceFromHtml("flipkart", '{"finalPrice":{"currency":"INR","value":18999}}'), 18999);
   assert.equal(X.extractPriceFromHtml("flipkart", '{"price":"749.50"}'), 749.5);
@@ -94,6 +95,8 @@ test("searchAll: excludeSite skips that store; empty query makes no request", as
   assert.deepEqual(plain(out).map((r) => r.site), ["flipkart"]);
   calls.length = 0;
   assert.deepEqual(plain(await C.searchAll("", null)), []);
+  assert.deepEqual(plain(await C.searchAll("   ", null)), []);
+  assert.deepEqual(plain(await C.searchAll(12345, null)), []);
   assert.deepEqual(plain(await C.searchAll(null, null)), []);
   assert.equal(calls.length, 0);
 });

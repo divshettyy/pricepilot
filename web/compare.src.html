@@ -161,7 +161,7 @@ footer a{color:var(--accent)}
   function load(k, d){ try{ var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
   function money(n){ return n == null || isNaN(n) ? '—' : '₹' + Math.round(n).toLocaleString('en-IN'); }
-  function siteClass(s){ return FOOD[s] || s === 'amazon' || s === 'flipkart' ? 'site-' + s : 'site-other'; }
+  function siteClass(s){ return Object.prototype.hasOwnProperty.call(FOOD, s) || s === 'amazon' || s === 'flipkart' ? 'site-' + s : 'site-other'; }
   function cap(s){ return s.charAt(0).toUpperCase() + s.slice(1); }
 
   // ---- saved cards ----
@@ -170,7 +170,7 @@ footer a{color:var(--accent)}
   function renderChips(){
     var el = document.getElementById('cardChips');
     el.innerHTML = myCards.length ? myCards.map(function(c, i){
-      return '<span class="chip">' + esc(c.bank) + ' ' + c.cardType + '<button data-i="' + i + '" aria-label="Remove ' + esc(c.bank) + ' card">×</button></span>';
+      return '<span class="chip">' + esc(c.bank) + ' ' + esc(c.cardType) + '<button data-i="' + i + '" aria-label="Remove ' + esc(c.bank) + ' card">×</button></span>';
     }).join('') : '<span class="hint">No cards yet. Add one to see your real net price.</span>';
     el.querySelectorAll('button').forEach(function(b){ b.addEventListener('click', function(){ myCards.splice(+b.dataset.i, 1); store('pp_cards', myCards); renderChips(); refreshAll(); }); });
   }
@@ -183,7 +183,7 @@ footer a{color:var(--accent)}
   // ---- weights ----
   var W = ['Price','Rating','Discount','Delivery'];
   function readWeights(){ var w = {}; W.forEach(function(k){ w[k.toLowerCase()] = +document.getElementById('w' + k).value / 100; }); return w; }
-  function setWeights(v){ W.forEach(function(k){ var x = v[k.toLowerCase()]; document.getElementById('w' + k).value = x; document.getElementById('w' + k + 'Val').textContent = x; }); }
+  function setWeights(v){ W.forEach(function(k){ var raw = v && v[k.toLowerCase()]; var x = isFinite(Number(raw)) ? Number(raw) : DEFAULTS[k.toLowerCase()]; document.getElementById('w' + k).value = x; document.getElementById('w' + k + 'Val').textContent = x; }); }
   W.forEach(function(k){
     var inp = document.getElementById('w' + k);
     inp.addEventListener('input', function(){ document.getElementById('w' + k + 'Val').textContent = inp.value; });
@@ -289,7 +289,7 @@ footer a{color:var(--accent)}
     var bestRated = Math.max.apply(null, ranked.map(function(r){ return r.adjustedRating || 0; }));
     if (top.adjustedRating && top.adjustedRating === bestRated) out.push('Highest rating once review counts are taken into account.');
     ranked.forEach(function(r){
-      if (r !== top && R && r.rating != null && r.ratingCount != null && r.ratingCount < 30) out.push(esc(r.name) + ': its ' + r.rating + '★ comes from only ' + r.ratingCount + ' ratings, so it counts for less.');
+      if (r !== top && R && r.rating != null && r.ratingCount != null && r.ratingCount < 30) out.push(esc(r.name) + ': its ' + esc(r.rating) + '★ comes from only ' + esc(r.ratingCount) + ' ratings, so it counts for less.');
     });
     return out.length ? out : ['Best balance of the factors you weighted.'];
   }

@@ -28,7 +28,12 @@
 
   function storageGet(area, keys) {
     return new Promise(function (resolve) {
-      try { chrome.storage[area].get(keys, function (r) { resolve(r || {}); }); } catch (e) { resolve({}); }
+      try {
+        chrome.storage[area].get(keys, function (r) {
+          if (chrome.runtime && chrome.runtime.lastError) { resolve({}); return; }
+          resolve(r || {});
+        });
+      } catch (e) { resolve({}); }
     });
   }
   function send(msg) {
@@ -50,8 +55,8 @@
   }
 
   function sparkline(points, w, h) {
-    if (!points || points.length < 2) return '';
-    var ps = points.map(function (p) { return p.p; });
+    var ps = (points || []).map(function (p) { return p && p.p; }).filter(function (v) { return typeof v === 'number' && isFinite(v); });
+    if (ps.length < 2) return '';
     var min = Math.min.apply(null, ps), max = Math.max.apply(null, ps);
     var span = max - min || 1;
     var step = (w - 4) / (ps.length - 1);
@@ -133,8 +138,8 @@
       host.remove(); host = null;
     } else if (act === 'watch') {
       var inp = root.querySelector('#pp-target');
-      var tp = inp && inp.value !== '' ? Number(inp.value) : null;
-      await send({ type: 'PP_WATCH', url: current.url, targetPrice: isNaN(tp) ? null : tp, notifyOnAnyDrop: true, site: current.site, title: current.title });
+      var tp = inp && inp.value !== '' ? Number(inp.value) : NaN;
+      await send({ type: 'PP_WATCH', url: current.url, targetPrice: (isFinite(tp) && tp >= 0) ? tp : null, notifyOnAnyDrop: true, site: current.site, title: current.title });
       schedule(0);
     } else if (act === 'unwatch') {
       await send({ type: 'PP_UNWATCH', url: current.url });
@@ -201,12 +206,13 @@
       hist += sparkline(points, 294, 44);
       hist += '<div class="row"><span>Lowest seen</span><span>' + money(analysis && analysis.lowest) + '</span></div>';
       hist += '<div class="row"><span>Typical (median)</span><span>' + money(analysis && analysis.median) + '</span></div>';
-      if (analysis && analysis.daysCovered != null) hist += '<div class="row"><span>History</span><span>' + analysis.pointCount + ' points · ' + analysis.daysCovered + ' days</span></div>';
+      if (analysis && analysis.daysCovered != null) hist += '<div class="row"><span>History</span><span>' + Number(analysis.pointCount) + ' points · ' + Number(analysis.daysCovered) + ' days</span></div>';
     } else {
       hist += '<div class="dim" style="margin-top:6px;font-size:12px">History builds each time you or the price alert checks this page.</div>';
     }
-    if (item.discountPct != null || (analysis && analysis.trueDiscountPct != null)) {
-      hist += '<div class="row" style="margin-top:4px"><span>Site claims</span><span>' + (item.discountPct != null ? item.discountPct + '% off' : '—') + '</span></div>';
+    var discVal = item.discountPct != null && item.discountPct !== '' ? Number(item.discountPct) : NaN;
+    if (isFinite(discVal) || (analysis && analysis.trueDiscountPct != null)) {
+      hist += '<div class="row" style="margin-top:4px"><span>Site claims</span><span>' + (isFinite(discVal) ? Math.round(discVal) + '% off' : '—') + '</span></div>';
       if (analysis && analysis.trueDiscountPct != null) {
         var td = Math.round(analysis.trueDiscountPct);
         hist += '<div class="row"><span>Vs typical price</span><span class="' + (td > 0 ? 'good' : 'bad') + '">' + (td > 0 ? td + '% below' : Math.abs(td) + '% above') + '</span></div>';
@@ -234,12 +240,14 @@
     }
 
     // Reviews
-    if (item.rating != null && typeof g.PricePilotReviews !== 'undefined') {
+    if (item.rating != null && isFinite(Number(item.rating)) && typeof g.PricePilotReviews !== 'undefined') {
       try {
         var rv = g.PricePilotReviews.assess(item);
         if (rv) {
           var tc = { high: 'good', medium: '', low: 'bad', unknown: 'dim' }[rv.trust] || 'dim';
-          var r = '<div class="sec"><div class="label">Reviews</div><div class="row"><span>Shown</span><span>' + item.rating + '★' + (item.ratingCount ? ' (' + Number(item.ratingCount).toLocaleString('en-IN') + ')' : '') + '</span></div>' +
+          var shownRating = Number(item.rating);
+          var countNum = item.ratingCount != null ? Number(item.ratingCount) : NaN;
+          var r = '<div class="sec"><div class="label">Reviews</div><div class="row"><span>Shown</span><span>' + shownRating + '★' + (isFinite(countNum) && countNum > 0 ? ' (' + countNum.toLocaleString('en-IN') + ')' : '') + '</span></div>' +
             '<div class="row"><span>Adjusted for review count</span><span><b>' + (rv.adjustedRating != null ? Number(rv.adjustedRating).toFixed(2) + '★' : '—') + '</b></span></div>' +
             '<div class="row"><span>Trust</span><span class="' + tc + '">' + esc(rv.trust) + '</span></div>';
           if (rv.flags && rv.flags.length) r += '<ul class="flags">' + rv.flags.slice(0, 3).map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul>';
@@ -269,7 +277,8 @@
         c += '<div class="cross">' + cs.results.slice(0, 3).map(function (r) {
           var diff = item.price != null && r.price != null ? item.price - r.price : null;
           var tag = diff == null ? '' : diff > 0 ? '<span class="good">save ' + money(diff) + '</span>' : diff < 0 ? '<span class="bad">+' + money(-diff) + '</span>' : '<span class="dim">same</span>';
-          return '<a href="' + esc(safeUrl(r.url)) + '" target="_blank" rel="noopener noreferrer"><span class="t"><span class="site s-' + esc(r.site) + '">' + esc(r.site) + '</span>' + esc(r.title) + '</span><span>' + money(r.price) + ' ' + tag + '</span></a>';
+          var siteCls = /^(amazon|flipkart|zomato|swiggy)$/.test(r.site) ? r.site : 'other';
+          return '<a href="' + esc(safeUrl(r.url)) + '" target="_blank" rel="noopener noreferrer"><span class="t"><span class="site s-' + siteCls + '">' + esc(r.site) + '</span>' + esc(r.title) + '</span><span>' + money(r.price) + ' ' + tag + '</span></a>';
         }).join('') + '</div>';
       }
       parts.push(c + '</div>');
@@ -336,7 +345,7 @@
   window.addEventListener('pricepilot:item', function (ev) {
     try {
       var item = ev && ev.detail;
-      if (!item || !item.url) return;
+      if (!item || typeof item.url !== 'string' || safeUrl(item.url) === '#') return;
       if (current && current.url !== item.url) crossState = {};
       current = item;
       schedule(300);

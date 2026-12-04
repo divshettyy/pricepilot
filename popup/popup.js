@@ -35,12 +35,28 @@
     if (s < 86400) return Math.floor(s / 3600) + 'h ago';
     return Math.floor(s / 86400) + 'd ago';
   }
-  function siteBadge(site) { return '<span class="site s-' + esc(site) + '">' + esc(site) + '</span>'; }
+  function siteBadge(site) {
+    var cls = /^(amazon|flipkart|zomato|swiggy)$/.test(site) ? site : 'other';
+    return '<span class="site s-' + cls + '">' + esc(site) + '</span>';
+  }
   function get(area, keys) {
-    return new Promise(function (res) { try { chrome.storage[area].get(keys, function (r) { res(r || {}); }); } catch (e) { res({}); } });
+    return new Promise(function (res) {
+      try {
+        chrome.storage[area].get(keys, function (r) {
+          if (chrome.runtime && chrome.runtime.lastError) { res({}); return; }
+          res(r || {});
+        });
+      } catch (e) { res({}); }
+    });
   }
   function set(area, obj) {
-    return new Promise(function (res) { try { chrome.storage[area].set(obj, function () { res(); }); } catch (e) { res(); } });
+    return new Promise(function (res) {
+      try {
+        chrome.storage[area].set(obj, function () {
+          res();
+        });
+      } catch (e) { res(); }
+    });
   }
   function send(msg) {
     return new Promise(function (res) {
@@ -57,8 +73,8 @@
     return '<span class="chip" style="background:' + v[1] + '">' + v[0] + '</span>';
   }
   function sparkline(points, w, h) {
-    if (!points || points.length < 2) return '';
-    var ps = points.map(function (p) { return p.p; });
+    var ps = (points || []).map(function (p) { return p && p.p; }).filter(function (v) { return typeof v === 'number' && isFinite(v); });
+    if (ps.length < 2) return '';
     var min = Math.min.apply(null, ps), max = Math.max.apply(null, ps), span = max - min || 1;
     var step = (w - 2) / (ps.length - 1);
     var d = ps.map(function (p, i) {
@@ -111,13 +127,15 @@
         var ar = adjustedRating(item);
         var checked = state.selected.has(item.url) ? ' checked' : '';
         var priceHtml = '<b>' + money(item.price) + '</b>' + (np && np.savings > 0 ? ' <span class="good">→ ' + money(np.netPrice) + ' w/ card</span>' : '');
-        var ratingHtml = item.rating != null ? item.rating + '★' + (ar != null ? ' <span title="Adjusted for review count">(' + Number(ar).toFixed(1) + ' adj)</span>' : '') : '';
+        var ratingVal = item.rating != null && item.rating !== '' ? Number(item.rating) : NaN;
+        var ratingHtml = isFinite(ratingVal) ? ratingVal + '★' + (ar != null ? ' <span title="Adjusted for review count">(' + Number(ar).toFixed(1) + ' adj)</span>' : '') : '';
+        var discVal = item.discountPct != null && item.discountPct !== '' ? Number(item.discountPct) : NaN;
         return '<div class="row" data-url="' + esc(item.url) + '">' +
           '<input type="checkbox" class="sel" aria-label="Select for comparison"' + checked + '>' +
           '<div class="main">' +
             '<a class="title" href="' + esc(safeUrl(item.url)) + '" target="_blank" rel="noopener noreferrer" title="' + esc(item.title) + '">' + esc(item.title || 'Untitled') + '</a>' +
             '<div class="meta">' + siteBadge(item.site) + priceHtml + (ratingHtml ? '<span>' + ratingHtml + '</span>' : '') +
-              (item.discountPct != null ? '<span>' + item.discountPct + '% off</span>' : '') +
+              (isFinite(discVal) ? '<span>' + Math.round(discVal) + '% off</span>' : '') +
               (item.deliveryFee != null ? '<span>Delivery ' + money(item.deliveryFee) + '</span>' : '') +
               '<span>' + esc(ago(item.capturedAt)) + '</span></div>' +
           '</div>' +
@@ -173,11 +191,12 @@
     box.innerHTML = urls.map(function (url) {
       var w = state.watchlist[url] || {};
       var item = byUrl[url];
-      var pts = state.history[url] || [];
+      var pts = (state.history[url] || []).filter(function (p) { return p && typeof p.p === 'number' && isFinite(p.p); });
       var cur = pts.length ? pts[pts.length - 1].p : (item ? item.price : null);
       var low = pts.length ? Math.min.apply(null, pts.map(function (p) { return p.p; })) : cur;
       var hit = w.targetPrice != null && cur != null && cur <= w.targetPrice;
-      return '<div class="row" data-url="' + esc(url) + '"><span>' + siteBadge(w.site || (item && item.site) || '') + '</span>' +
+      var siteVal = w.site || (item && item.site) || '';
+      return '<div class="row" data-url="' + esc(url) + '"><span>' + (siteVal ? siteBadge(siteVal) : '') + '</span>' +
         '<div class="main"><a class="title" href="' + esc(safeUrl(url)) + '" target="_blank" rel="noopener noreferrer">' + esc(w.title || (item && item.title) || url) + '</a>' +
         '<div class="meta"><span>Now <b class="' + (hit ? 'good' : '') + '">' + money(cur) + '</b></span><span>Target ' + money(w.targetPrice) + '</span><span>Lowest ' + money(low) + '</span></div></div>' +
         '<div class="side">' + sparkline(pts, 56, 18) + '<button class="x unwatch" title="Stop watching" aria-label="Stop watching">✕</button></div></div>';
@@ -248,13 +267,18 @@
       renderSettings();
     });
     $('addCard').addEventListener('click', function () {
-      var c = { bank: $('cardBank').value, cardType: $('cardType').value };
+      var bank = $('cardBank').value;
+      var cardType = $('cardType').value === 'debit' ? 'debit' : 'credit';
+      if (!bank) return;
+      var c = { bank: bank, cardType: cardType };
       var dup = state.settings.cards.some(function (x) { return x.bank === c.bank && x.cardType === c.cardType; });
       if (!dup) { state.settings.cards.push(c); saveSettings(); renderAll(); }
     });
     $('cardList').addEventListener('click', function (e) {
       var b = e.target.closest('.rmcard'); if (!b) return;
-      state.settings.cards.splice(Number(b.getAttribute('data-i')), 1);
+      var idx = Number(b.getAttribute('data-i'));
+      if (!Number.isInteger(idx) || idx < 0 || idx >= state.settings.cards.length) return;
+      state.settings.cards.splice(idx, 1);
       saveSettings(); renderAll();
     });
     $('alertsEnabled').addEventListener('change', function (e) { state.settings.alertsEnabled = e.target.checked; saveSettings(); });
@@ -312,7 +336,8 @@
 
   $('watchList').addEventListener('click', async function (e) {
     if (!e.target.classList.contains('unwatch')) return;
-    var url = e.target.closest('.row').getAttribute('data-url');
+    var row = e.target.closest('.row'); if (!row) return;
+    var url = row.getAttribute('data-url');
     var r = await send({ type: 'PP_UNWATCH', url: url });
     if (!r) { delete state.watchlist[url]; await set('local', { watchlist: state.watchlist }); }
   });
