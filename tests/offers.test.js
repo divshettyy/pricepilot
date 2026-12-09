@@ -154,3 +154,15 @@ test("above and over exclude the threshold while minimum spend includes it", () 
   const inclusive = O.parseOffers(["5% off with minimum spend of ₹500"]);
   assert.ok(O.bestNetPrice(500, inclusive, []));
 });
+
+test("cashback changes effective cost but only an instant offer reduces checkout price", () => {
+  for (const [text, expectedCheckout] of [
+    ["5% cashback up to ₹100 on all orders", 3000],
+    ["5% off up to ₹100 on all orders", 2900],
+  ]) {
+    const result = O.bestNetPrice(3000, O.parseOffers([text]), []);
+    assert.equal(result.itemPriceAtCheckout, expectedCheckout);
+    assert.equal(result.netPrice, 2900);
+    assert.equal(result.savings, 100);
+  }
+});

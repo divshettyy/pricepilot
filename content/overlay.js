@@ -231,7 +231,7 @@
         var best = null;
         try { best = g.PricePilotOffers.bestNetPrice(item.price, item.offers || [], cards); } catch (e) {}
         if (best && best.savings > 0) {
-          sec += '<div class="big good">' + money(best.netPrice) + '</div><div class="dim" style="font-size:12px">Save ' + money(best.savings) + ' · ' + esc(best.offer && best.offer.raw ? best.offer.raw.slice(0, 110) : '') + '</div>';
+          sec += '<div class="big good">' + money(best.itemPriceAtCheckout) + '</div><div class="dim" style="font-size:12px">Item price at checkout · ' + money(best.savings) + (best.offer.kind === 'cashback' ? ' cashback later' : ' instant savings') + ' · ' + esc(best.offer && best.offer.raw ? best.offer.raw.slice(0, 110) : '') + '</div>';
         } else {
           sec += '<div class="dim" style="font-size:12px">No offer on this page matches your saved cards.</div>';
         }
