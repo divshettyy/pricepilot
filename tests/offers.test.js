@@ -144,3 +144,13 @@ test("BANK_NAMES lists the 18 supported banks", () => {
   assert.equal(O.BANK_NAMES.length, 18);
   assert.equal(new Set(O.BANK_NAMES).size, 18);
 });
+
+test("above and over exclude the threshold while minimum spend includes it", () => {
+  for (const word of ["above", "over"]) {
+    const offer = O.parseOffers(["5% off on orders " + word + " ₹500"]);
+    assert.equal(O.bestNetPrice(500, offer, []), null);
+    assert.ok(O.bestNetPrice(500.01, offer, []));
+  }
+  const inclusive = O.parseOffers(["5% off with minimum spend of ₹500"]);
+  assert.ok(O.bestNetPrice(500, inclusive, []));
+});
