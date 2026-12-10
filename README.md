@@ -9,19 +9,19 @@
 [![JavaScript](https://img.shields.io/badge/JavaScript-Vanilla-F7DF1E?logo=javascript&logoColor=black)](https://github.com/divshettyy/pricepilot)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![No Tracking](https://img.shields.io/badge/Tracking-Zero-red)](https://github.com/divshettyy/pricepilot)
-[![Tests](https://img.shields.io/badge/Tests-102%20passing-success)](https://github.com/divshettyy/pricepilot/actions)
+[![CI](https://github.com/divshettyy/pricepilot/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/divshettyy/pricepilot/actions/workflows/ci.yml)
 
-A local-only Chrome (Manifest V3) extension that exposes what Indian shopping sites hide — price history, fake discounts, real net price after bank card offers, and cross-store comparisons — **all computed inside your browser. Nothing leaves it.**
+A Chrome extension for comparing Indian retail prices, price history and eligible card offers.
 
 </div>
 
 ---
 
-## Why PricePilot?
+## Try a comparison
 
-Indian e-commerce runs on psychological pricing. Products sit at inflated MRPs, then get "60% off" that's actually the real price. Honey and Buy Hatke track you and rewrite your affiliate cookies. Keepa is Amazon-only. Fakespot shut down in 2025.
+Open [the standalone comparison page](web/compare.html) on GitHub, choose **Download raw file**, then open `compare.html` in your browser. It starts with a synthetic headphones comparison. Change your card or delivery fee and choose **Compare and pick** to see what changes. The demo also includes a biryani order with packaging and platform fees.
 
-PricePilot fixes this with zero telemetry, no account, no server.
+The extension adds price history and offer details while you shop.
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -34,7 +34,7 @@ PricePilot fixes this with zero telemetry, no account, no server.
 │  Deal verdict:   ⚠️  NOT a deal — 25% above historic low        │
 │                                                                 │
 │  With HDFC card: ₹22,491  (10% instant discount)               │
-│  With ICICI card: ₹23,241  (6.99% cashback)                    │
+│  After 7% cashback: about ₹23,241                              │
 │                                                                 │
 │  Cross-store: Flipkart ₹23,490  ← better right now             │
 │                                                                 │
@@ -155,7 +155,7 @@ All network calls go only to the four store domains (`amazon.in`, `flipkart.com`
 
 - **Vanilla JavaScript** — no build step, no bundler, no `import`/`export`. See `CONTRACT.md` for the shared-globals pattern.
 - **Chrome Manifest V3** — service worker, per-site content scripts, popup UI
-- **Zero npm dependencies** — `npm test` only (Node 20+, optional): `102 tests, 0 deps`
+- **Zero npm dependencies** — `npm test` only (Node 20+, optional): the same checks run in CI
 - Storage: `chrome.storage.local` + `chrome.storage.sync`
 
 ---
