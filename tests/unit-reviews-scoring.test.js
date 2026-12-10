@@ -144,3 +144,14 @@ test("computeScores: input items are not mutated", () => {
   S.computeScores([a, item({ url: "b", price: 50 })], {});
   assert.equal(JSON.stringify(a), before);
 });
+
+test("comparison fees cannot qualify an item for an offer", () => {
+  const offers = g.PricePilotOffers.parseOffers(["Flat ₹100 off with minimum spend ₹800"]);
+  const ranked = S.computeScores([
+    item({ url: "below", basePrice: 790, fees: 30, price: 820, offers }),
+    item({ url: "eligible", basePrice: 800, fees: 10, price: 810, offers }),
+  ], { price: 1 });
+  assert.deepEqual(plain(ranked.map(row => [row.url, row.effectivePrice])), [
+    ["eligible", 710], ["below", 820],
+  ]);
+});

@@ -160,7 +160,7 @@ footer a{color:var(--accent)}
   function store(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
   function load(k, d){ try{ var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
-  function money(n){ return n == null || isNaN(n) ? '—' : '₹' + Math.round(n).toLocaleString('en-IN'); }
+  function money(n){ return n == null || isNaN(n) ? '—' : '₹' + n.toLocaleString('en-IN', {maximumFractionDigits: 2}); }
   function siteClass(s){ return Object.prototype.hasOwnProperty.call(FOOD, s) || s === 'amazon' || s === 'flipkart' ? 'site-' + s : 'site-other'; }
   function cap(s){ return s.charAt(0).toUpperCase() + s.slice(1); }
 
@@ -242,7 +242,7 @@ footer a{color:var(--accent)}
     el.querySelectorAll('.food-only').forEach(function(f){ f.hidden = !FOOD[site]; });
     var it = readCard(el), bits = [];
     if (it.price != null && it.offers.length && O){
-      var best = O.bestNetPrice(it.price, it.offers, myCards);
+      var best = O.bestNetPrice(it.basePrice, it.offers, myCards);
       if (best) {
         var detail = 'Item price at checkout <b>' + money(best.itemPriceAtCheckout) + '</b>';
         if (best.offer.kind === 'cashback') detail += ' · ' + money(best.savings) + ' cashback later';
@@ -287,7 +287,7 @@ footer a{color:var(--accent)}
     var cheapest = Math.min.apply(null, ranked.map(function(r){ return r.effectivePrice != null ? r.effectivePrice : Infinity; }));
     if (top.effectivePrice === cheapest && others.length) {
       var next = Math.min.apply(null, others.map(function(r){ return r.effectivePrice != null ? r.effectivePrice : Infinity; }));
-      if (isFinite(next) && next > top.effectivePrice) out.push('Cheapest after your card offers, by ' + money(next - top.effectivePrice) + '.');
+      if (isFinite(next) && next > top.effectivePrice) out.push('Lowest cost before delivery after card offers, by ' + money(next - top.effectivePrice) + '.');
     }
     if (top.effectivePrice != null && top.price != null && top.effectivePrice < top.price) out.push('Your card offer saves ' + money(top.price - top.effectivePrice) + '.');
     var bestRated = Math.max.apply(null, ranked.map(function(r){ return r.adjustedRating || 0; }));
@@ -306,8 +306,13 @@ footer a{color:var(--accent)}
     var top = ranked[0], res = document.getElementById('result');
     res.hidden = false;
     document.getElementById('winnerName').innerHTML = '<span class="site-chip ' + siteClass(top.site) + '">' + esc(cap(top.site)) + '</span>' + esc(top.name);
-    var facts = ['You pay <b>' + money(top.effectivePrice) + '</b>'];
-    if (top.deliveryFee) facts.push('+ delivery <b>' + money(top.deliveryFee) + '</b>');
+    var estimate = O.estimateCheckout(top.basePrice, top.fees, top.deliveryFee, top.offers, myCards);
+    var facts = [];
+    if (estimate) {
+      if (estimate.withDelivery == null) facts.push('Before delivery <b>' + money(estimate.beforeDelivery) + '</b>');
+      else facts.push('Checkout incl. delivery <b>' + money(estimate.withDelivery) + '</b>');
+      if (estimate.cashback) facts.push('Cashback later <b>' + money(estimate.cashback) + '</b>');
+    }
     if (top.adjustedRating) facts.push('Rating <b>' + top.adjustedRating.toFixed(1) + '★</b> adjusted');
     facts.push('Score <b>' + Math.round(top.score) + '</b>');
     document.getElementById('winnerFacts').innerHTML = facts.map(function(f){ return '<span>' + f + '</span>'; }).join('');

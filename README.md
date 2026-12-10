@@ -51,7 +51,7 @@ PricePilot fixes this with zero telemetry, no account, no server.
 |---|---|
 | 📈 **Price history** | Tracks every price you see, per product URL. No day-one gap — starts immediately. |
 | 🚨 **Fake-discount detection** | Compares current price to your recorded history. Flags "60% off MRP" scams with visible logic. |
-| 💳 **Card-offer net price** | Parses instant-discount and cashback text for 20+ Indian bank cards. Shows real out-of-pocket cost. |
+| 💳 **Card-offer net price** | Estimates instant discounts and later cashback for supported cards. The comparison page applies offers to the item amount, then adds entered fees and delivery to the checkout estimate. |
 | 🔔 **Price-drop alerts** | Set a target price. Get a Chrome notification when it's hit — no email, no account. |
 | 🔄 **Cross-store lookup** | Finds the same product on the other store (Amazon ↔ Flipkart). Rejects mismatches (XM4 ≠ XM5). |
 | ⭐ **Review trust score** | Bayesian-adjusted rating + authenticity flags. Heuristic, not Fakespot — but Fakespot is gone. |

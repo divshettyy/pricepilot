@@ -165,7 +165,7 @@
     var adj = top.adjustedRating != null ? top.adjustedRating : adjustedRating(top);
     var html = '<div class="best"><div class="tag">🏆 Best pick</div>' +
       '<div style="margin:4px 0;font-weight:700">' + siteBadge(top.site) + ' ' + esc(top.title) + '</div>' +
-      '<div class="meta">Pay <b>' + money(eff) + '</b>' + (eff !== top.price ? ' (list ' + money(top.price) + ')' : '') +
+      '<div class="meta">Effective price <b>' + money(eff) + '</b>' + (eff !== top.price ? ' (list ' + money(top.price) + ')' : '') +
         (adj != null ? '<span>Rating ' + Number(adj).toFixed(2) + '★ adj</span>' : '') + '<span>Score ' + Math.round(top.score) + '</span></div>' +
       '<div class="bars">' + bar('Price', b.priceScore) + bar('Rating', b.ratingScore) + bar('Discount', b.discountScore) + bar('Delivery', b.deliveryScore) + '</div></div>';
     html += ranked.map(function (r, i) {
