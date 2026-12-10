@@ -243,7 +243,11 @@ footer a{color:var(--accent)}
     var it = readCard(el), bits = [];
     if (it.price != null && it.offers.length && O){
       var best = O.bestNetPrice(it.price, it.offers, myCards);
-      if (best) bits.push('<span class="ok">You pay <b>' + money(best.netPrice) + '</b> with ' + esc(best.offer.bank || 'offer') + '</span>');
+      if (best) {
+        var detail = 'Item price at checkout <b>' + money(best.itemPriceAtCheckout) + '</b>';
+        if (best.offer.kind === 'cashback') detail += ' · ' + money(best.savings) + ' cashback later';
+        bits.push('<span class="ok">' + detail + ' with ' + esc(best.offer.bank || 'offer') + '</span>');
+      }
       else bits.push('<span>' + it.offers.length + ' offer' + (it.offers.length > 1 ? 's' : '') + ' found, none for your cards</span>');
     }
     if (it.discountPct != null) bits.push('<span>' + it.discountPct + '% off MRP</span>');

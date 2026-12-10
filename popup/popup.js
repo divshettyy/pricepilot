@@ -126,7 +126,7 @@
         var np = netPrice(item);
         var ar = adjustedRating(item);
         var checked = state.selected.has(item.url) ? ' checked' : '';
-        var priceHtml = '<b>' + money(item.price) + '</b>' + (np && np.savings > 0 ? ' <span class="good">→ ' + money(np.netPrice) + ' w/ card</span>' : '');
+        var priceHtml = '<b>' + money(item.price) + '</b>' + (np && np.savings > 0 ? ' <span class="good">→ ' + money(np.itemPriceAtCheckout) + ' w/ card' + (np.offer.kind === 'cashback' ? ' · ' + money(np.savings) + ' cashback later' : '') + '</span>' : '');
         var ratingVal = item.rating != null && item.rating !== '' ? Number(item.rating) : NaN;
         var ratingHtml = isFinite(ratingVal) ? ratingVal + '★' + (ar != null ? ' <span title="Adjusted for review count">(' + Number(ar).toFixed(1) + ' adj)</span>' : '') : '';
         var discVal = item.discountPct != null && item.discountPct !== '' ? Number(item.discountPct) : NaN;

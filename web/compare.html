@@ -219,6 +219,7 @@ footer a{color:var(--accent)}
     var minM = /min(?:imum)?\.?\s*(?:purchase|order|txn|transaction|cart|spend)?\s*(?:value|amount)?\s*(?:of)?\s*(?:₹|\brs\.?|\binr)\s*([\d,]+(?:\.\d+)?)/i.exec(text) ||
                /(?:orders?|purchases?|transactions?)\s*(?:of|above|over|worth)\s*(?:₹|\brs\.?|\binr)\s*([\d,]+(?:\.\d+)?)/i.exec(text);
     var minSpend = minM ? num(minM[1]) : null;
+    var exclusiveMinimum = minM && /\b(?:above|over)\b/i.test(minM[0]);
 
     var flat = null;
     if (pct == null) {
@@ -246,7 +247,7 @@ footer a{color:var(--accent)}
     // A card offer that names no bank ("on select Credit Cards") is not usable by everyone.
     if (!bank && /\b(bank|credit\s*cards?|debit\s*cards?|cards?)\b/i.test(text)) bank = "Unspecified";
 
-    return {
+    var offer = {
       raw: text,
       bank: bank,
       kind: kind,
@@ -256,6 +257,8 @@ footer a{color:var(--accent)}
       minSpend: minSpend,
       cardType: cardType
     };
+    if (exclusiveMinimum) offer.exclusiveMinimum = true;
+    return offer;
   }
 
   function parseOffers(texts) {
@@ -300,14 +303,20 @@ footer a{color:var(--accent)}
     var best = null;
     offers.forEach(function (o) {
       if (!o || o.kind === "emi" || o.kind === "other") return;
-      if (o.minSpend != null && p < o.minSpend) return;
+      if (o.minSpend != null && (p < o.minSpend || (o.exclusiveMinimum && p === o.minSpend))) return;
       if (!cardMatches(o, cards)) return;
       var saving = o.pct != null
         ? Math.min(p * o.pct / 100, o.maxDiscount != null ? o.maxDiscount : Infinity)
         : (o.flat || 0);
       saving = Math.min(saving, p);
       if (saving > 0 && (!best || saving > best.savings)) {
-        best = { netPrice: Math.round((p - saving) * 100) / 100, offer: o, savings: Math.round(saving * 100) / 100 };
+        var netPrice = Math.round((p - saving) * 100) / 100;
+        best = {
+          netPrice: netPrice,
+          itemPriceAtCheckout: o.kind === "cashback" ? p : netPrice,
+          offer: o,
+          savings: Math.round(saving * 100) / 100
+        };
       }
     });
     return best;
@@ -621,7 +630,11 @@ footer a{color:var(--accent)}
     var it = readCard(el), bits = [];
     if (it.price != null && it.offers.length && O){
       var best = O.bestNetPrice(it.price, it.offers, myCards);
-      if (best) bits.push('<span class="ok">You pay <b>' + money(best.netPrice) + '</b> with ' + esc(best.offer.bank || 'offer') + '</span>');
+      if (best) {
+        var detail = 'Item price at checkout <b>' + money(best.itemPriceAtCheckout) + '</b>';
+        if (best.offer.kind === 'cashback') detail += ' · ' + money(best.savings) + ' cashback later';
+        bits.push('<span class="ok">' + detail + ' with ' + esc(best.offer.bank || 'offer') + '</span>');
+      }
       else bits.push('<span>' + it.offers.length + ' offer' + (it.offers.length > 1 ? 's' : '') + ' found, none for your cards</span>');
     }
     if (it.discountPct != null) bits.push('<span>' + it.discountPct + '% off MRP</span>');
