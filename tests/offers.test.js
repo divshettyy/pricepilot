@@ -166,3 +166,24 @@ test("cashback changes effective cost but only an instant offer reduces checkout
     assert.equal(result.savings, 100);
   }
 });
+
+test("checkout estimates separate item offers, fees, delivery and later cashback", () => {
+  const credit = [{ bank: "ICICI", cardType: "credit" }];
+  const instant = O.parseOffers(["10% off up to ₹90 on ICICI Bank Credit Cards, minimum spend ₹800"]);
+  const cash = O.parseOffers(["10% cashback up to ₹90 on ICICI Bank Credit Cards, minimum spend ₹800"]);
+  // Synthetic baskets. Labeled totals are calculated independently from the estimator.
+  for (const [price, fees, delivery, offers, cards, before, delivered, effective, later] of [
+    [800, 30, 40, instant, credit, 750, 790, 750, 0],
+    [799, 30, 40, instant, credit, 829, 869, 829, 0],
+    [1000, 30, 40, cash, credit, 1030, 1070, 940, 90],
+    [800, 30, null, instant, credit, 750, null, 750, 0],
+    [800, 30, 0, instant, [{ bank: "ICICI" }], 830, 830, 830, 0],
+    [800, 30, 0, instant, [{ bank: "ICICI", cardType: "debit" }], 830, 830, 830, 0],
+  ]) {
+    const est = O.estimateCheckout(price, fees, delivery, offers, cards);
+    assert.deepEqual([est.beforeDelivery, est.withDelivery, est.effectiveBeforeDelivery, est.cashback],
+                     [before, delivered, effective, later]);
+  }
+  const anyCard = O.parseOffers(["Flat ₹20 off with ICICI Bank Cards"]);
+  assert.equal(O.estimateCheckout(100, 0, 0, anyCard, [{ bank: "ICICI" }]).withDelivery, 80);
+});
