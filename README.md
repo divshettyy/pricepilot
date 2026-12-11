@@ -88,11 +88,11 @@ The extension adds price history and offer details while you shop.
 
 ## Install
 
-> No build step. No npm install. Load the folder directly.
+Download `pricepilot-extension` from **Artifacts** on a [successful CI run](https://github.com/divshettyy/pricepilot/actions/workflows/ci.yml?query=branch%3Amaster) while signed in to GitHub. Extract the ZIP. You can also load a local checkout directly.
 
 1. Open `chrome://extensions`
 2. Enable **Developer mode** (top-right toggle)
-3. Click **Load unpacked** → select this repo's root folder
+3. Click **Load unpacked** → select the extracted folder or checkout containing `manifest.json`
 4. Browse any Amazon/Flipkart/Zomato/Swiggy page — tracking starts automatically
 
 Supports Chrome, Edge, Brave, and any Chromium browser.
