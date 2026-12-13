@@ -246,6 +246,19 @@ chrome.notifications.onClicked.addListener((id) => {
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || typeof msg.type !== "string") return false;
+  if (msg.type === "PP_CAPTURE") {
+    const item = msg.item;
+    if (!item || sender.id !== chrome.runtime.id ||
+        !isAllowedStoreUrl(sender.url) || !isAllowedStoreUrl(item.url) ||
+        new URL(sender.url).origin !== new URL(item.url).origin) {
+      sendResponse({ ok: false });
+      return false;
+    }
+    self.PricePilotHistory.saveCapture(item)
+      .then(() => sendResponse({ ok: true }))
+      .catch(() => sendResponse({ ok: false }));
+    return true;
+  }
   if (msg.type === "PP_CROSS_SEARCH") {
     crossSearch(msg.query, msg.excludeSite)
       .then((results) => sendResponse({ results }))
