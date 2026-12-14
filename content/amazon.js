@@ -170,7 +170,8 @@
     try {
       const item = buildItem();
       if (item.price === null) return;
-      const signature = item.url + "|" + item.price + "|" + (item.offers ? item.offers.length : 0);
+      // A replacement offer can have the same count and a different value.
+      const signature = JSON.stringify([item.url, item.title, item.price, item.mrp, item.offers]);
       if (signature !== lastSignature) {
         lastSignature = signature;
         C.upsertItem(item);

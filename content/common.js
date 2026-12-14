@@ -4,13 +4,15 @@
   "use strict";
 
   /**
-   * Canonicalize a page URL for dedupe: strip query string and hash,
-   * keep only origin + pathname.
+   * Keep only the product path and, on Flipkart, the selected variant ID.
    */
   function cleanUrl(url) {
     try {
       const u = new URL(url);
-      return u.origin + u.pathname;
+      const pid = u.searchParams.get("pid");
+      const variant = /(^|\.)flipkart\.com$/i.test(u.hostname) && u.pathname.includes("/p/") &&
+        pid && /^[a-z0-9_-]{1,80}$/i.test(pid) ? "?pid=" + pid : "";
+      return u.origin + u.pathname + variant;
     } catch {
       return "";
     }
