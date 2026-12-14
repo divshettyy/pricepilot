@@ -214,7 +214,26 @@ async function crossSearch(query, excludeSite) {
   return results;
 }
 
-chrome.runtime.onInstalled.addListener(async () => {
+// Each message reads and replaces the entire watchlist. Run the full
+// read-modify-write in arrival order, including the initial install.
+let watchWrites = Promise.resolve();
+function queueWatchWrite(write) {
+  const result = watchWrites.then(write);
+  watchWrites = result.catch(() => {});
+  return result;
+}
+
+function editWatchlist(edit) {
+  return queueWatchWrite(async () => {
+    const { watchlist } = await chrome.storage.local.get("watchlist");
+    const watch = watchlist && typeof watchlist === "object" && !Array.isArray(watchlist)
+      ? watchlist : {};
+    edit(watch);
+    await chrome.storage.local.set({ watchlist: watch });
+  });
+}
+
+chrome.runtime.onInstalled.addListener(() => queueWatchWrite(async () => {
   const r = await chrome.storage.local.get(["trackedItems", "priceHistory", "watchlist"]);
   const init = {};
   if (!Array.isArray(r.trackedItems)) init.trackedItems = [];
@@ -223,7 +242,7 @@ chrome.runtime.onInstalled.addListener(async () => {
   if (Object.keys(init).length) await chrome.storage.local.set(init);
   await refreshBadge();
   await ensureAlarm();
-});
+}));
 
 chrome.runtime.onStartup.addListener(() => {
   refreshBadge();
@@ -275,8 +294,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     const targetPrice = Number.isFinite(parsedTp) && parsedTp >= 0 ? parsedTp : null;
     const site = ALLOWED_SITES.has(msg.site) ? msg.site : siteFromUrl(msg.url);
     const title = typeof msg.title === "string" ? msg.title.slice(0, 300) : "";
-    chrome.storage.local.get("watchlist").then(async (r) => {
-      const watch = r.watchlist && typeof r.watchlist === "object" ? r.watchlist : {};
+    editWatchlist(watch => {
       const existing = Object.prototype.hasOwnProperty.call(watch, msg.url) ? watch[msg.url] : null;
       watch[msg.url] = {
         targetPrice,
@@ -285,8 +303,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         title,
         addedAt: (existing && existing.addedAt) || new Date().toISOString(),
       };
-      await chrome.storage.local.set({ watchlist: watch });
-      await ensureAlarm();
+    }).then(ensureAlarm).then(() => {
       sendResponse({ ok: true });
     }).catch((err) => {
       sendResponse({ ok: false, error: String(err) });
@@ -298,10 +315,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       sendResponse({ ok: false, error: "Invalid URL" });
       return false;
     }
-    chrome.storage.local.get("watchlist").then(async (r) => {
-      const watch = r.watchlist && typeof r.watchlist === "object" ? r.watchlist : {};
+    editWatchlist(watch => {
       if (Object.prototype.hasOwnProperty.call(watch, msg.url)) delete watch[msg.url];
-      await chrome.storage.local.set({ watchlist: watch });
+    }).then(() => {
       sendResponse({ ok: true });
     }).catch((err) => {
       sendResponse({ ok: false, error: String(err) });
