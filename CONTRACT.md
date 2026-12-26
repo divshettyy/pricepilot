@@ -18,6 +18,19 @@ chrome.storage.sync
 - `weights`: `{price, rating, discount, delivery}` (0-1)
 - `settings`: `{cards: [{bank: "HDFC", cardType: "credit"|"debit"}], alertsEnabled: true, checkIntervalHours: 6, overlayEnabled: true}`
 
+## Product identity and offer dates
+
+Flipkart product pages and search results retain the product ID in the
+`pid` parameter. Tracking parameters and fragments are discarded. A page
+without an ID keeps its path key. Existing path-only history is left intact
+because the earlier captures cannot be attributed to a specific variant.
+
+Offer calculations recheck explicit date-only validity in India time
+(YYYY-MM-DD, DD/MM/YYYY or DD-MM-YYYY). An inclusive end date covers that
+calendar day. Explicitly expired offers and unrecognized deadlines after a
+supported validity phrase are excluded from savings. Confirm eligibility
+and final prices with the store. The parser cannot infer every promotion term.
+
 ## Item
 
 ```

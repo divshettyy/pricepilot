@@ -280,3 +280,34 @@ test("PP_CROSS_SEARCH: results are cached for 6 hours, then refetched", async ()
   await sw.send(msg);
   assert.equal(sw.fetched.length, 2);                          // expired entry refetched
 });
+
+test("parallel watch requests and removals keep unrelated items", async () => {
+  const sw = boot();
+  const urls = Array.from({length: 24}, (_, i) => AMZ + i);
+  const results = await Promise.all(urls.map(url => sw.send({type: "PP_WATCH", url})));
+  assert.ok(results.every(r => r.ok));
+  assert.deepEqual(Object.keys(sw.local.watchlist).sort(), [...urls].sort());
+  await Promise.all([
+    ...urls.slice(0, 12).map(url => sw.send({type: "PP_UNWATCH", url})),
+    sw.send({type: "PP_WATCH", url: FK, targetPrice: 1250}),
+  ]);
+  assert.deepEqual(Object.keys(sw.local.watchlist).sort(), [...urls.slice(12), FK].sort());
+});
+
+test("a rejected write does not block later watchlist edits", async () => {
+  const sw = boot();
+  const area = sw.ctx.chrome.storage.local;
+  const write = area.set.bind(area);
+  let fail = true;
+  area.set = async values => {
+    if (fail) {
+      fail = false;
+      throw new Error("quota");
+    }
+    return write(values);
+  };
+  const [first, second] = await Promise.all([AMZ, FK].map(url => sw.send({type: "PP_WATCH", url})));
+  assert.equal(first.ok, false);
+  assert.equal(second.ok, true);
+  assert.deepEqual(Object.keys(sw.local.watchlist), [FK]);
+});

@@ -105,3 +105,17 @@ test("debounce: many calls, one run with the last arguments", async () => {
   await new Promise((r) => setTimeout(r, 40));
   assert.deepEqual(seen, [3]);
 });
+
+test("Flipkart variants get independent item histories without campaign parameters", async () => {
+  const {g, local} = L();
+  const base = "https://www.flipkart.com/earbuds/p/itm123";
+  for (const [pid, price] of [["BLUE", 1100], ["WHITE", 2000], ["BLUE", 1050]]) {
+    const url = g.PricePilotCommon.cleanUrl(base + "?affid=ignored&pid=" + pid + "#specs");
+    await g.PricePilotCommon.upsertItem({ url, price, site: "flipkart" });
+  }
+  assert.equal(local.trackedItems.length, 2);
+  assert.deepEqual(local.priceHistory[base + "?pid=BLUE"].map(p => p.p), [1100, 1050]);
+  assert.deepEqual(local.priceHistory[base + "?pid=WHITE"].map(p => p.p), [2000]);
+  assert.equal(g.PricePilotCommon.cleanUrl(base + "?pid=invalid%20id"), base);
+  assert.equal(g.PricePilotCommon.cleanUrl("https://example.com/p/itm123?pid=X"), "https://example.com/p/itm123");
+});

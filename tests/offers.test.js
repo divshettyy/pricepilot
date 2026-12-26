@@ -187,3 +187,15 @@ test("checkout estimates separate item offers, fees, delivery and later cashback
   const anyCard = O.parseOffers(["Flat ₹20 off with ICICI Bank Cards"]);
   assert.equal(O.estimateCheckout(100, 0, 0, anyCard, [{ bank: "ICICI" }]).withDelivery, 80);
 });
+
+test("India date-only offer deadlines are inclusive and checked again at checkout", () => {
+  const offers = load(["lib/offers.js"]).g.PricePilotOffers;
+  for (const date of ["2026-12-14", "14/12/2026", "14-12-2026"]) {
+    const item = offers.parseOffers(["10% instant discount valid until " + date]);
+    assert.equal(offers.bestNetPrice(500, item, [], Date.parse("2026-12-14T18:29:59Z")).savings, 50);
+    assert.equal(offers.bestNetPrice(500, item, [], Date.parse("2026-12-14T18:30:00Z")), null);
+  }
+  for (const term of ["Expired", "valid till 31/02/2028", "expires on 01/01/2020", "valid until tomorrow", "valid till 31/12/2099 12:00"]) {
+    assert.equal(offers.bestNetPrice(500, offers.parseOffers(["10% instant discount " + term]), []), null);
+  }
+});

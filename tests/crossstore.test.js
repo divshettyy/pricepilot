@@ -71,7 +71,7 @@ test("searchAll: parses both stores, keeps matches only, sorts by price", async 
   assert.equal(out[1].title, "Sony WH-1000XM5 Wireless Headphones & Case"); // entity decoded
   assert.equal(out[1].url, "https://www.amazon.in/dp/B0AAAAAAA2");
   assert.equal(out[1].rating, 4.6);
-  assert.equal(out[0].url, "https://www.flipkart.com/sony-wh-1000xm5-wireless-headphones/p/itmabc123");
+  assert.equal(out[0].url, "https://www.flipkart.com/sony-wh-1000xm5-wireless-headphones/p/itmabc123?pid=X");
   assert.equal(out[0].rating, 4.5);
   assert.ok(out.every((r) => r.matchScore >= 0.5));
   assert.equal(calls.length, 2);
@@ -108,4 +108,14 @@ test("searchAll: network failure, HTTP error and bot wall all give [] without th
   assert.deepEqual(plain(await http.g.PricePilotCross.searchAll("Sony WH-1000XM5 Wireless Headphones")), []);
   const wall = load(["lib/crossstore.js"], { fetch: async () => ({ ok: true, text: async () => "Enter the captcha " + AMAZON + FLIPKART }) });
   assert.deepEqual(plain(await wall.g.PricePilotCross.searchAll("Sony WH-1000XM5 Wireless Headphones")), []);
+});
+
+test("Flipkart search preserves variants and never borrows another listing's price", async () => {
+  const html = ["EMPTY", "BLUE", "WHITE"].map((id, i) =>
+    '<a href="/sony-headphones/p/itm123?ref=ads&amp;pid=' + id + '" title="Sony headphones">x</a>' +
+    (i ? '<div>₹' + (1000 * i) + '</div>' : "")
+  ).join("");
+  const {g} = load(["lib/crossstore.js"], {fetch: async () => ({ok: true, text: async () => html})});
+  const items = plain(await g.PricePilotCross.searchAll("Sony headphones", "amazon"));
+  assert.deepEqual(items.map(i => [i.url.split("?")[1], i.price]), [["pid=BLUE",1000],["pid=WHITE",2000]]);
 });

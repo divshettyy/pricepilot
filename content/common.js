@@ -4,13 +4,15 @@
   "use strict";
 
   /**
-   * Canonicalize a page URL for dedupe: strip query string and hash,
-   * keep only origin + pathname.
+   * Keep only the product path and, on Flipkart, the selected variant ID.
    */
   function cleanUrl(url) {
     try {
       const u = new URL(url);
-      return u.origin + u.pathname;
+      const pid = u.searchParams.get("pid");
+      const variant = /(^|\.)flipkart\.com$/i.test(u.hostname) && u.pathname.includes("/p/") &&
+        pid && /^[a-z0-9_-]{1,80}$/i.test(pid) ? "?pid=" + pid : "";
+      return u.origin + u.pathname + variant;
     } catch {
       return "";
     }
@@ -82,23 +84,12 @@
   async function upsertItem(rawItem) {
     const item = normalizeItem(rawItem);
     try {
-      const result = await chrome.storage.local.get("trackedItems");
-      let items = Array.isArray(result.trackedItems) ? result.trackedItems : [];
-
-      const existingIndex = items.findIndex((it) => it && it.url === item.url);
-      if (existingIndex !== -1) {
-        items[existingIndex] = item;
+      if (chrome.runtime && chrome.runtime.sendMessage) {
+        const result = await chrome.runtime.sendMessage({ type: "PP_CAPTURE", item });
+        if (!result || !result.ok) throw new Error("Could not save capture");
       } else {
-        items.push(item);
-      }
-
-      if (items.length > 200) {
-        items = items.slice(items.length - 200);
-      }
-
-      await chrome.storage.local.set({ trackedItems: items });
-      if (item.price != null && window.PricePilotHistory) {
-        await window.PricePilotHistory.addPoint(item.url, item.price);
+        // Standalone contexts without a service worker.
+        await window.PricePilotHistory.saveCapture(item);
       }
     } catch (err) {
       console.warn("[PricePilot] upsertItem failed:", err);
